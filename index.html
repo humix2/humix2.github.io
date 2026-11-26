@@ -48,7 +48,7 @@ h2{font-size:20px;margin:0 0 12px}
 .btn:disabled{opacity:.4;cursor:default}
 .d8{min-width:48px;padding:0 10px;font-family:"Barlow Condensed",sans-serif;font-size:18px}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.res{margin-top:14px;font-size:17px;min-height:1.6em}
+.res{margin-top:14px;font-size:17px;min-height:1.6em;white-space:pre-line}
 .res.hit{color:#ffb19f}.res.ok{color:#c5f08a}
 .over{font:800 clamp(24px,4vw,34px)/1.2 "M PLUS 1",sans-serif;margin:10px 0}
 .esc{margin-top:12px;font-size:14px;color:var(--mdim)}
@@ -85,7 +85,7 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;d
 </style></head><body>
 <div class="band">
   <div class="top">
-    <div><h1>灼熱の追撃 戦闘計算機</h1><p class="sub">敵と遭遇したら敵データを入れて「戦闘開始」。ターンごとにバトルPを入れて「判定」します。入力はこのブラウザに保存されます。</p></div>
+    <div><h1>灼熱の追撃 戦闘計算機</h1><p class="sub">敵と遭遇したら敵データを入れて「戦闘開始」。「ターン実行」でダイスと判定をまとめて行います（実物のダイスを使うときはバトルPを入れて「入力値で判定」）。入力はこのブラウザに保存されます。</p></div>
     <div><div class="seg" id="rule" role="group" aria-label="回避数の計算式"></div><div class="rulenote" id="rulenote"></div></div>
   </div>
   <section class="mon" id="mon" aria-live="polite"></section>
@@ -164,13 +164,13 @@ function renderMon(){
     if(noAmmo)h+=`<p class="warn">射撃武器がないか弾切れです。白兵戦に移るか逃亡するしかありません（p24）。</p>`;
     h+=`<div class="eq"><span class="lab">${nm(a)}の攻撃数</span><span class="terms">熟練 ${S[a].skill} ＋ バトル</span><input id="bA" inputmode="numeric" value="${esc(S.b.a)}" aria-label="攻撃側のバトルP"><button class="btn d8" data-roll="a">d8</button><span class="tot" id="tA">${c.A??'–'}</span></div>`;
     h+=`<div class="eq"><span class="lab">${nm(d)}の回避数</span><span class="terms">${eP.map(p=>p[0]+' '+p[1]).join(' ＋ ')}${uB?' ＋ バトル':''}</span>${uB?`<input id="bD" inputmode="numeric" value="${esc(S.b.d)}" aria-label="回避側のバトルP"><button class="btn d8" data-roll="d">d8</button>`:''}<span class="tot" id="tD">${c.D??'–'}</span></div>`;
-    h+=`<div class="acts"><button class="btn go" id="judge" ${noAmmo?'disabled':''}>判定</button>${noAmmo?'<button class="btn" id="skip">この攻撃をとばす</button>':''}${undoBtn()}${resetBtn()}</div>`;
+    h+=`<div class="acts"><button class="btn go" id="auto">ターン実行（ダイス自動）</button><button class="btn" id="judge" ${noAmmo?'disabled':''}>入力値で判定</button>${noAmmo?'<button class="btn" id="skip">この攻撃をとばす</button>':''}${undoBtn()}${resetBtn()}</div>`;
   }else{
     if(!S.en.meleeOk)h+=`<p class="warn">敵データで白兵戦が「不可」になっています。パラグラフの指示を確認してください。</p>`;
     h+=`<p class="who">白兵戦 <span>（君：${esc(melOf('me'))}／敵：${esc(melOf('en'))}）</span></p>`;
     h+=`<div class="eq"><span class="lab">君の攻撃数</span><span class="terms">熟練 ${S.me.skill} ＋ 機動 ${S.me.mob} ＋ バトル</span><input id="bM1" inputmode="numeric" value="${esc(S.b.m1)}" aria-label="君のバトルP"><button class="btn d8" data-roll="m1">d8</button><span class="tot" id="tM">${c.M??'–'}</span></div>`;
     h+=`<div class="eq"><span class="lab">敵の攻撃数</span><span class="terms">熟練 ${S.en.skill} ＋ 機動 ${S.en.mob} ＋ バトル</span><input id="bM2" inputmode="numeric" value="${esc(S.b.m2)}" aria-label="敵のバトルP"><button class="btn d8" data-roll="m2">d8</button><span class="tot" id="tE">${c.E??'–'}</span></div>`;
-    h+=`<div class="acts"><button class="btn go" id="judge">判定</button>${undoBtn()}${resetBtn()}</div>`;
+    h+=`<div class="acts"><button class="btn go" id="auto">ターン実行（ダイス自動）</button><button class="btn" id="judge">入力値で判定</button>${undoBtn()}${resetBtn()}</div>`;
   }
   h+=`<div class="res ${S.resCls}">${esc(S.res)}</div>`;
   if(S.phase==='battle'){const e=canEsc(),need=S.en.escTh,have=S.me.skill+S.me.mob;
@@ -187,26 +187,43 @@ function hitOn(target,tbl,wid,who){
   return t;
 }
 function advance(){S.f.step++;if(S.f.step>1){S.f.step=0;S.f.turn++;S.f.done++}}
-function judge(){
-  if(S.phase!=='battle')return;
-  const c=calc(),f=S.f;
-  if(f.mode==='shoot'){
-    if(c.A==null||c.D==null){S.res='バトルPを入れてください';S.resCls='';renderMon();return}
-    push();const{a,d}=c;if(a==='me')S.me.ammo=Math.max(0,S.me.ammo-1);
-    let t=`${nm(a)}の攻撃 ${c.A} vs ${nm(d)}の回避 ${c.D}：`;
+const d8=()=>String(1+Math.floor(Math.random()*8));
+const noAmmoNow=()=>S.f.mode==='shoot'&&cur()[0]==='me'&&(S.me.gun==='none'||S.me.ammo<=0);
+// 入力済みのバトルPで1回分の判定を行い、結果の文を返す（push/save/描画はしない）
+function judgeCore(){
+  const c=calc();
+  if(S.f.mode==='shoot'){
+    const{a,d,uB}=c;if(a==='me')S.me.ammo=Math.max(0,S.me.ammo-1);
+    let t=`${nm(a)}の攻撃 ${c.A}（出目${S.b.a}） vs ${nm(d)}の回避 ${c.D}${uB?`（出目${S.b.d}）`:''}：`;
     if(c.A>c.D){t+=hitOn(d,SH,S[a].gun,nm(a));S.resCls=d==='me'?'hit':'ok';addLog(t);if(S.phase==='battle')advance()}
     else if(c.A<c.D){t+=`${nm(d)}が回避`;S.resCls=d==='me'?'ok':'';addLog(t);advance()}
     else{t+='同値 → この攻撃をやり直し';S.resCls='';addLog(t)}
-    S.res=t;S.b.a='';S.b.d='';
-  }else{
-    if(c.M==null||c.E==null){S.res='バトルPを入れてください';S.resCls='';renderMon();return}
-    push();let t=`白兵戦 君 ${c.M} vs 敵 ${c.E}：`;
-    if(c.M>c.E){t+=hitOn('en',ML,S.me.melee,'君');S.resCls='ok'}
-    else if(c.M<c.E){t+=hitOn('me',ML,S.en.melee,'敵');S.resCls='hit'}
-    else{t+='同値 → もう1度';S.resCls=''}
-    addLog(t);S.res=t;if(c.M!==c.E&&S.phase==='battle'){S.f.turn++;S.f.done++}
-    S.b.m1='';S.b.m2='';
+    S.b.a='';S.b.d='';return t;
   }
+  let t=`白兵戦 君 ${c.M}（出目${S.b.m1}） vs 敵 ${c.E}（出目${S.b.m2}）：`;
+  if(c.M>c.E){t+=hitOn('en',ML,S.me.melee,'君');S.resCls='ok'}
+  else if(c.M<c.E){t+=hitOn('me',ML,S.en.melee,'敵');S.resCls='hit'}
+  else{t+='同値 → もう1度';S.resCls=''}
+  addLog(t);if(c.M!==c.E&&S.phase==='battle'){S.f.turn++;S.f.done++}
+  S.b.m1='';S.b.m2='';return t;
+}
+function judge(){
+  if(S.phase!=='battle'||noAmmoNow())return;
+  const c=calc(),sh=S.f.mode==='shoot';
+  if(sh?(c.A==null||c.D==null):(c.M==null||c.E==null)){S.res='バトルPを入れてください';S.resCls='';renderMon();return}
+  push();S.res=judgeCore();save();renderAll();
+}
+// ダイスを自動で振り、ターンが終わる（または戦闘が終わる）まで判定を続ける。同値のやり直しも自動
+function autoTurn(){
+  if(S.phase!=='battle')return;
+  push();const t0=S.f.turn,lines=[];let guard=0;
+  while(S.phase==='battle'&&S.f.turn===t0&&guard++<30){
+    if(noAmmoNow()){addLog('君は攻撃できなかった（弾切れ）');lines.push('君は弾切れで攻撃できない');S.resCls='';advance();continue}
+    if(S.f.mode==='shoot'){S.b.a=d8();S.b.d=evaB(cur()[1])?d8():''}else{S.b.m1=d8();S.b.m2=d8()}
+    lines.push(judgeCore());
+  }
+  S.res=`ターン${t0}の結果\n`+lines.map(l=>'・'+l).join('\n');
+  if(S.phase==='battle')S.resCls='';
   save();renderAll();
 }
 function startBattle(){
@@ -253,7 +270,8 @@ mon.addEventListener('change',e=>{if(e.target.id==='gainIn')renderMon()});
 mon.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.id!=='gainIn')judge()});
 mon.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.mode){S.f.mode=t.dataset.mode;S.res='';save();renderMon()}
-  else if(t.dataset.roll){S.b[t.dataset.roll]=String(1+Math.floor(Math.random()*8));save();renderMon()}
+  else if(t.dataset.roll){S.b[t.dataset.roll]=d8();save();renderMon()}
+  else if(t.id==='auto')autoTurn();
   else if(t.id==='judge')judge();
   else if(t.id==='skip'){push();addLog('君は攻撃できなかった（弾切れ）');S.res='攻撃をとばしました';S.resCls='';advance();save();renderAll()}
   else if(t.id==='undo'&&hist.length){S=JSON.parse(hist.pop());save();renderAll()}
