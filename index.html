@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>灼熱の追撃 戦闘計算機</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+1:wght@400;600;800&family=Barlow+Condensed:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 実用ツール。コックピット計器のように落ち着いて正確に
+   IDEA: ザク・デザートタイプのコックピットモニターと戦闘記録カード
+   PICTURE: 両機の機動Pゲージと、いま行う判定の大きな数字
+   COLOUR and TYPE: 砂漠のサンド地・ジオンの深緑モニター・警告の赤 / M PLUS 1 + Barlow Condensed
+   LAYOUT: 上にモニター（判定）、下に自機・敵カード、ログ、ダメージ表 */
+:root{color-scheme:light dark;--bg:light-dark(#ece0c2,#12170f);--panel:light-dark(#faf5e6,#1c2418);--ink:light-dark(#1f2a18,#e9dfc2);--mute:light-dark(#6a6650,#a39c80);--line:light-dark(#d2c296,#33402b);--mon:#1b2616;--mon2:#24321d;--mink:#dcefb8;--mdim:#8fa77a;--red:#e0452c;--grn:#8cc152}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "M PLUS 1",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,14px);max-width:1240px;margin:auto}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.05;margin:0 0 4px;font-weight:800;text-wrap:balance}
+h2{font-size:20px;margin:0 0 12px}
+.sub{color:var(--mute);margin:0 0 16px;font-size:14px}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between;margin-bottom:16px}
+.seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;border-radius:0;background:none;color:var(--ink);min-height:44px;padding:0 14px;font:600 14px "M PLUS 1",sans-serif;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.rulenote{font-size:13px;color:var(--mute);margin-top:6px}
+.mon{background:var(--mon);color:var(--mink);border-radius:16px;padding:clamp(16px,2.5vw,28px);box-shadow:inset 0 0 0 2px #3c5130,0 10px 30px #0004}
+.gauges{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:18px}
+.g .nm{font-size:13px;color:var(--mdim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.g .big{font:700 clamp(34px,6vw,56px)/1 "Barlow Condensed",sans-serif}
+.g .big small{font-size:.45em;color:var(--mdim)}
+.bar{height:10px;border-radius:5px;background:#0e150b;overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--grn);transition:width .4s}
+.g.en .bar i{background:var(--red)}
+.g .meta{font-size:13px;color:var(--mdim);margin-top:4px}
+.status{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;border-top:1px solid #3c5130;padding-top:14px;margin-bottom:12px}
+.status b{font:700 22px "Barlow Condensed",sans-serif;letter-spacing:.02em}
+.mseg{display:inline-flex;border:1px solid #3c5130;border-radius:10px;overflow:hidden}
+.mseg button{background:none;border:0;color:var(--mink);min-height:40px;padding:0 14px;font:600 14px "M PLUS 1",sans-serif;cursor:pointer}
+.mseg button[aria-pressed=true]{background:var(--mink);color:var(--mon)}
+.who{font-size:18px;font-weight:800;margin:6px 0 10px}
+.who span{font-weight:400;font-size:14px;color:var(--mdim)}
+.eq{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:var(--mon2);border-radius:10px;padding:10px 12px;margin-bottom:8px}
+.eq .lab{font-weight:600;width:7.5em}
+.eq .terms{color:var(--mdim)}
+.eq input{width:64px;min-height:44px;font:700 20px "Barlow Condensed",sans-serif;text-align:center;border-radius:8px;border:1px solid #4b6340;background:#0e150b;color:var(--mink)}
+.eq .tot{margin-left:auto;font:700 clamp(30px,5vw,44px)/1 "Barlow Condensed",sans-serif;min-width:2.2em;text-align:right}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #4b6340;background:#2f4126;color:var(--mink);font:600 15px "M PLUS 1",sans-serif;cursor:pointer}
+.btn.go{background:var(--mink);color:var(--mon);border-color:var(--mink);font-weight:800;padding:0 24px}
+.btn:disabled{opacity:.4;cursor:default}
+.d8{min-width:48px;padding:0 10px;font-family:"Barlow Condensed",sans-serif;font-size:18px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.res{margin-top:14px;font-size:17px;min-height:1.6em}
+.res.hit{color:#ffb19f}.res.ok{color:#c5f08a}
+.over{font:800 clamp(24px,4vw,34px)/1.2 "M PLUS 1",sans-serif;margin:10px 0}
+.esc{margin-top:12px;font-size:14px;color:var(--mdim)}
+.esc b{color:var(--mink)}
+.warn{color:#ffcf6b;font-size:14px;margin:4px 0 8px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px;margin-top:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.f{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px 10px;align-items:center}
+.f label{font-size:14px;color:var(--mute)}
+.f input,.f select{min-height:44px;font:16px "M PLUS 1",sans-serif;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px;width:100%}
+.f .two{display:flex;gap:8px;align-items:center}
+.f .two input{width:5em}
+.card .btn{background:var(--ink);color:var(--bg);border:0;margin-top:12px}
+.card .btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.log{list-style:none;padding:0;margin:0;font-size:14px;max-height:340px;overflow:auto}
+.log li{padding:6px 0;border-bottom:1px solid var(--line)}
+.log li b{font-family:"Barlow Condensed",sans-serif;font-size:16px;margin-right:6px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:center;white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+.scroll{overflow-x:auto}
+details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.note{font-size:13px;color:var(--mute)}
+@media(max-width:600px){.eq .lab{width:auto;flex-basis:100%}.f{grid-template-columns:6.5em minmax(0,1fr)}table{font-size:13px}}
+@media(prefers-reduced-motion:reduce){.bar i{transition:none}}
+.gauges.one{grid-template-columns:minmax(0,1fr)}
+.logs details{border-bottom:1px solid var(--line);margin:0}
+.logs summary{font-size:15px;gap:6px}
+.logs summary span{color:var(--mute);font-weight:400}
+.esc .btn{margin-left:8px;min-height:40px}
+.gain{display:inline-flex;align-items:center;gap:6px}
+.gain input{width:56px;min-height:44px;font:700 20px "Barlow Condensed",sans-serif;text-align:center;border-radius:8px;border:1px solid #4b6340;background:#0e150b;color:var(--mink)}
+</style></head><body>
+<div class="band">
+  <div class="top">
+    <div><h1>灼熱の追撃 戦闘計算機</h1><p class="sub">敵と遭遇したら敵データを入れて「戦闘開始」。ターンごとにバトルPを入れて「判定」します。入力はこのブラウザに保存されます。</p></div>
+    <div><div class="seg" id="rule" role="group" aria-label="回避数の計算式"></div><div class="rulenote" id="rulenote"></div></div>
+  </div>
+  <section class="mon" id="mon" aria-live="polite"></section>
+  <div class="cards">
+    <section class="card"><h2>自機（戦闘記録カード）</h2><div class="f" id="fme"></div>
+      <button class="btn ghost" id="heal">機動Pを上限まで回復</button></section>
+    <section class="card" id="encard"><h2>敵データ（パラグラフの表示）</h2><div class="f" id="fen"></div>
+      <button class="btn" id="start">この敵で戦闘開始</button>
+      <p class="note">「逃亡可能ターン」には本の「N戦闘終了後のみ」のNを入れます。初期値は本の例（ジム）です。</p></section>
+    <section class="card"><h2>戦闘ログ</h2><div class="logs" id="log"></div></section>
+  </div>
+  <details><summary>ダメージチェック表（p27より書き起こし）</summary><div id="tables"></div>
+    <p class="note">「無傷」はダメージ0。数値はその分だけ機動Pを減らし、0で撃破。弾は判定1回ごとに1減らします（同値でやり直す場合も消費）。</p></details>
+</div>
+<script>
+{
+const AR=['A','B','C','D','E'];
+const SH=[{id:'s1',l:'ビーム・ライフル／ビーム・キャノン砲',v:[-2,-3,-4,'K','K']},{id:'s2',l:'ビーム・スプレーガン／各種バズーカ砲',v:[-1,-2,-3,-4,'K']},{id:'s3',l:'120ミリライフル／キャノン砲／地雷',v:[0,-1,-2,-3,'K']},{id:'s4',l:'75ミリ対地砲／低出力ビーム砲',v:[0,-1,-2,-3,-4]},{id:'s5',l:'バルカン砲',v:[0,0,-1,-2,-3]}];
+const ML=[{id:'m1',l:'ビーム・サーベル／ヒート・ロッド',v:[-1,-2,-3,'K','K']},{id:'m2',l:'ヒート・サーベル／ヒート・ホーク／ツメ',v:[-1,-1,-2,-3,'K']},{id:'m3',l:'パンチ／キック',v:[0,-1,-2,-3,-4]}];
+const RULES=[['sum','まとめ準拠（p26）','君の回避＝熟練＋機動＋バトル／敵の回避＝機動＋バトル'],['txt','本文準拠（p18）','君の回避＝熟練＋機動（バトルなし）／敵の回避＝機動＋バトル'],['fig','図解準拠（p20）','回避＝熟練＋バトル（両者）']];
+const DEF={rule:'sum',phase:'idle',gain:1,snap:null,me:{name:'',armor:'C',mobMax:10,mob:10,skill:0,gun:'s3',gunName:'',ammo:5,melee:'m2',meleeName:''},en:{name:'RGM-79 ジム',armor:'D',mob0:4,mob:4,skill:6,gun:'s2',melee:'m3',meleeOk:false,first:'en',escTh:6,escAfter:2,pWin:'246',pLose:'176',pEsc:'201'},f:{mode:'shoot',turn:1,step:0,done:0,over:''},b:{a:'',d:'',m1:'',m2:''},res:'',resCls:'',battles:[]};
+const KEY='shakunetsu-calc-v2';
+let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.me||!S.f){S=JSON.parse(JSON.stringify(DEF));try{const o=JSON.parse(localStorage.getItem('shakunetsu-calc-v1'));if(o&&o.me){S.rule=o.rule||S.rule;Object.assign(S.me,o.me)}}catch(e){}}
+const hist=[];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const push=()=>{hist.push(JSON.stringify(S));if(hist.length>80)hist.shift()};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>v===''||v==null||isNaN(+v)?null:+v;
+const nm=s=>s==='me'?'君':'敵';
+const row=(t,id)=>t.find(x=>x.id===id);
+const dtxt=v=>v==='K'?'撃破':v===0?'無傷':String(v);
+const order=()=>S.en.first==='me'?['me','en']:['en','me'];
+const cur=()=>{const o=order();return[o[S.f.step],o[1-S.f.step]]};
+const cb=()=>S.phase==='idle'?null:S.battles[0];
+const gunOf=s=>{const u=S[s],r=row(SH,u.gun);if(s==='me'&&u.gunName)return u.gunName;return r?r.l:'なし'};
+const melOf=s=>{const u=S[s],r=row(ML,u.melee);if(s==='me'&&u.meleeName)return u.meleeName;return r?r.l:'パンチ／キック'};
+const evaParts=s=>{const u=S[s];if(S.rule==='fig')return[['熟練',u.skill]];return s==='me'?[['熟練',u.skill],['機動',u.mob]]:[['機動',u.mob]]};
+const evaB=s=>!(S.rule==='txt'&&s==='me');
+const maxOf=s=>s==='me'?S.me.mobMax:S.en.mob0;
+const undoBtn=()=>`<button class="btn" id="undo" ${hist.length?'':'disabled'}>元に戻す</button>`;
+const resetBtn=()=>S.snap?`<button class="btn" id="reset">この戦闘の最初に戻る</button>`:'';
+
+function calc(){
+  if(S.f.mode==='shoot'){const[a,d]=cur(),bA=num(S.b.a),bD=num(S.b.d),eP=evaParts(d),uB=evaB(d),base=eP.reduce((t,p)=>t+p[1],0);
+    return{a,d,eP,uB,A:bA==null?null:S[a].skill+bA,D:uB?(bD==null?null:base+bD):base}}
+  const b1=num(S.b.m1),b2=num(S.b.m2);
+  return{M:b1==null?null:S.me.skill+S.me.mob+b1,E:b2==null?null:S.en.skill+S.en.mob+b2};
+}
+function gauge(s){const u=S[s],mx=Math.max(1,maxOf(s)),p=Math.max(0,Math.min(100,u.mob/mx*100));
+  return `<div class="g ${s}"><div class="nm">${s==='me'?'自機':'敵'}：${esc(u.name||'（未入力）')}　装甲${esc(u.armor)}・熟練${u.skill}</div>
+  <div class="big">${u.mob}<small> / ${mx} 機動P</small></div><div class="bar"><i style="width:${p}%"></i></div>
+  <div class="meta">${s==='me'?`射撃：${esc(gunOf('me'))}　残弾 ${S.me.ammo}`:`火器：${esc(gunOf('en'))}`}</div></div>`}
+function canEsc(){return S.f.done>=S.en.escAfter&&S.me.skill+S.me.mob>=S.en.escTh}
+function renderMon(){
+  const f=S.f,c=calc(),bt=cb();let h='';
+  if(S.phase==='idle'){
+    h=`<div class="gauges one">${gauge('me')}</div><div class="status"><b>待機中</b><span style="color:var(--mdim);font-size:14px">これまでの交戦：${S.battles.length}回</span></div>
+    <p class="who">敵と遭遇したら、敵データを入力して「この敵で戦闘開始」</p>
+    <div class="acts"><button class="btn go" id="toEnemy">敵データを入力する</button>${undoBtn()}</div>`;
+    document.getElementById('mon').innerHTML=h;return;
+  }
+  h=`<div class="gauges">${gauge('me')}${gauge('en')}</div>`;
+  h+=`<div class="status"><b>第${bt.no}戦・ターン${f.turn}</b>${S.phase==='battle'?`<div class="mseg" role="group" aria-label="戦闘の種類"><button data-mode="shoot" aria-pressed="${f.mode==='shoot'}">射撃戦</button><button data-mode="melee" aria-pressed="${f.mode==='melee'}">白兵戦</button></div>`:''}<span style="color:var(--mdim);font-size:14px">終了したターン：${f.done}（本でいう「${f.done}戦闘」）　先攻：${nm(order()[0])}</span></div>`;
+  if(S.phase==='end'){
+    if(f.over==='win')h+=`<div class="over" style="color:#c5f08a">敵を撃破した${S.en.pWin?` → ${esc(S.en.pWin)}へ`:''}</div>
+      <div class="acts"><span class="gain">熟練P ＋<input id="gainIn" inputmode="numeric" value="${S.gain}" aria-label="熟練Pの上昇量"></span><button class="btn go" id="finish">熟練Pを上げて次の戦闘へ</button>${resetBtn()}${undoBtn()}</div>
+      <p class="note" style="color:var(--mdim)">現在の熟練P ${S.me.skill} → ${S.me.skill+(num(S.gain)??0)}。パラグラフに上昇量の指示があればそれに合わせてください。</p>`;
+    else if(f.over==='lose')h+=`<div class="over" style="color:#ffb19f">敵に撃破された${S.en.pLose?` → ${esc(S.en.pLose)}へ`:''}</div>
+      <div class="acts">${resetBtn()}<button class="btn" id="finish">記録して待機に戻る</button>${undoBtn()}</div>`;
+    else h+=`<div class="over">逃亡した${S.en.pEsc?` → ${esc(S.en.pEsc)}へ`:''}</div>
+      <div class="acts"><button class="btn go" id="finish">待機に戻る</button>${resetBtn()}${undoBtn()}</div>`;
+  }else if(f.mode==='shoot'){
+    const{a,d,eP,uB}=c,noAmmo=a==='me'&&(S.me.gun==='none'||S.me.ammo<=0);
+    h+=`<p class="who">${nm(a)}の攻撃 → ${nm(d)}の回避 <span>（${esc(gunOf(a))}）</span></p>`;
+    if(noAmmo)h+=`<p class="warn">射撃武器がないか弾切れです。白兵戦に移るか逃亡するしかありません（p24）。</p>`;
+    h+=`<div class="eq"><span class="lab">${nm(a)}の攻撃数</span><span class="terms">熟練 ${S[a].skill} ＋ バトル</span><input id="bA" inputmode="numeric" value="${esc(S.b.a)}" aria-label="攻撃側のバトルP"><button class="btn d8" data-roll="a">d8</button><span class="tot" id="tA">${c.A??'–'}</span></div>`;
+    h+=`<div class="eq"><span class="lab">${nm(d)}の回避数</span><span class="terms">${eP.map(p=>p[0]+' '+p[1]).join(' ＋ ')}${uB?' ＋ バトル':''}</span>${uB?`<input id="bD" inputmode="numeric" value="${esc(S.b.d)}" aria-label="回避側のバトルP"><button class="btn d8" data-roll="d">d8</button>`:''}<span class="tot" id="tD">${c.D??'–'}</span></div>`;
+    h+=`<div class="acts"><button class="btn go" id="judge" ${noAmmo?'disabled':''}>判定</button>${noAmmo?'<button class="btn" id="skip">この攻撃をとばす</button>':''}${undoBtn()}${resetBtn()}</div>`;
+  }else{
+    if(!S.en.meleeOk)h+=`<p class="warn">敵データで白兵戦が「不可」になっています。パラグラフの指示を確認してください。</p>`;
+    h+=`<p class="who">白兵戦 <span>（君：${esc(melOf('me'))}／敵：${esc(melOf('en'))}）</span></p>`;
+    h+=`<div class="eq"><span class="lab">君の攻撃数</span><span class="terms">熟練 ${S.me.skill} ＋ 機動 ${S.me.mob} ＋ バトル</span><input id="bM1" inputmode="numeric" value="${esc(S.b.m1)}" aria-label="君のバトルP"><button class="btn d8" data-roll="m1">d8</button><span class="tot" id="tM">${c.M??'–'}</span></div>`;
+    h+=`<div class="eq"><span class="lab">敵の攻撃数</span><span class="terms">熟練 ${S.en.skill} ＋ 機動 ${S.en.mob} ＋ バトル</span><input id="bM2" inputmode="numeric" value="${esc(S.b.m2)}" aria-label="敵のバトルP"><button class="btn d8" data-roll="m2">d8</button><span class="tot" id="tE">${c.E??'–'}</span></div>`;
+    h+=`<div class="acts"><button class="btn go" id="judge">判定</button>${undoBtn()}${resetBtn()}</div>`;
+  }
+  h+=`<div class="res ${S.resCls}">${esc(S.res)}</div>`;
+  if(S.phase==='battle'){const e=canEsc(),need=S.en.escTh,have=S.me.skill+S.me.mob;
+    h+=`<div class="esc">逃亡：熟練＋機動 = <b>${have}</b>（条件 ${need} 以上）、${S.en.escAfter}ターン終了後から → <b>${e?'可能':'不可'}</b>${e?'<button class="btn" id="flee">逃亡する</button>':''}</div>`}
+  document.getElementById('mon').innerHTML=h;
+}
+function updTot(){const c=calc(),set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v??'–'};set('tA',c.A);set('tD',c.D);set('tM',c.M);set('tE',c.E)}
+function addLog(t){const b=cb();if(b)b.log.push(`T${S.f.turn}｜${t}`)}
+function hitOn(target,tbl,wid,who){
+  const r=row(tbl,wid),v=r?r.v[AR.indexOf(S[target].armor)]:0,u=S[target];
+  if(v==='K')u.mob=0;else u.mob=Math.max(0,u.mob+v);
+  let t=`${who}の${r?r.l.split('／')[0]:'攻撃'}が命中：装甲${u.armor}に「${dtxt(v)}」→ ${nm(target)}の機動P ${u.mob}`;
+  if(u.mob<=0){const w=target==='en';S.f.over=w?'win':'lose';S.phase='end';cb().result=w?'撃破':'被撃破';t+=w?'　敵を撃破！':'　撃破された'}
+  return t;
+}
+function advance(){S.f.step++;if(S.f.step>1){S.f.step=0;S.f.turn++;S.f.done++}}
+function judge(){
+  if(S.phase!=='battle')return;
+  const c=calc(),f=S.f;
+  if(f.mode==='shoot'){
+    if(c.A==null||c.D==null){S.res='バトルPを入れてください';S.resCls='';renderMon();return}
+    push();const{a,d}=c;if(a==='me')S.me.ammo=Math.max(0,S.me.ammo-1);
+    let t=`${nm(a)}の攻撃 ${c.A} vs ${nm(d)}の回避 ${c.D}：`;
+    if(c.A>c.D){t+=hitOn(d,SH,S[a].gun,nm(a));S.resCls=d==='me'?'hit':'ok';addLog(t);if(S.phase==='battle')advance()}
+    else if(c.A<c.D){t+=`${nm(d)}が回避`;S.resCls=d==='me'?'ok':'';addLog(t);advance()}
+    else{t+='同値 → この攻撃をやり直し';S.resCls='';addLog(t)}
+    S.res=t;S.b.a='';S.b.d='';
+  }else{
+    if(c.M==null||c.E==null){S.res='バトルPを入れてください';S.resCls='';renderMon();return}
+    push();let t=`白兵戦 君 ${c.M} vs 敵 ${c.E}：`;
+    if(c.M>c.E){t+=hitOn('en',ML,S.me.melee,'君');S.resCls='ok'}
+    else if(c.M<c.E){t+=hitOn('me',ML,S.en.melee,'敵');S.resCls='hit'}
+    else{t+='同値 → もう1度';S.resCls=''}
+    addLog(t);S.res=t;if(c.M!==c.E&&S.phase==='battle'){S.f.turn++;S.f.done++}
+    S.b.m1='';S.b.m2='';
+  }
+  save();renderAll();
+}
+function startBattle(){
+  if(S.phase==='battle')return;
+  push();S.en.mob=S.en.mob0;S.f={mode:'shoot',turn:1,step:0,done:0,over:''};S.b={a:'',d:'',m1:'',m2:''};S.res='';S.resCls='';S.phase='battle';
+  S.battles.unshift({no:(S.battles[0]?S.battles[0].no:0)+1,enemy:S.en.name||'敵',result:'交戦中',log:[]});S.battles=S.battles.slice(0,60);
+  addLog(`${S.en.name||'敵'}と交戦開始（${nm(order()[0])}の先攻）　自機 機動P ${S.me.mob}・熟練P ${S.me.skill}`);
+  S.snap=null;S.snap=JSON.stringify(S);save();renderAll();document.getElementById('mon').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function resetBattle(){if(!S.snap)return;push();const sn=S.snap;S=JSON.parse(sn);S.snap=sn;S.res='この戦闘の最初に戻しました';S.resCls='';save();renderAll()}
+function finish(){
+  push();const b=cb();
+  if(S.f.over==='win'){const g=num(S.gain)??0;S.me.skill+=g;if(b)b.result=`撃破（熟練+${g}）`;addLog(`熟練P +${g} → ${S.me.skill}`)}
+  S.phase='idle';S.snap=null;S.res='';S.resCls='';save();renderAll();
+}
+function flee(){if(!canEsc())return;push();S.f.over='esc';S.phase='end';cb().result='逃亡';addLog(`逃亡した${S.en.pEsc?'（'+S.en.pEsc+'へ）':''}`);S.res='';save();renderAll()}
+const FME=[['name','機種名','text'],['armor','装甲','armor'],['mob','機動P（現在）','number'],['mobMax','機動P（上限）','number'],['skill','熟練P','number'],['gun','射撃武器','gun'],['gunName','射撃武器名','text'],['ammo','残弾','number'],['melee','白兵武器','melee'],['meleeName','白兵武器名','text']];
+const FEN=[['name','敵機種','text'],['armor','装甲','armor'],['mob0','機動P','number'],['skill','敵パイロット熟練P','number'],['gun','使用火器','gun'],['melee','白兵武器','melee'],['meleeOk','白兵戦','ok'],['first','先攻','first'],['escTh','逃亡条件（熟練＋機動）','number'],['escAfter','逃亡可能ターン','number'],['pWin','撃破した →','text'],['pLose','撃破された →','text'],['pEsc','逃亡する →','text']];
+function ctl(side,[k,l,t]){const id=`${side}-${k}`,v=S[side][k];let c;
+  const opt=(arr,sel)=>arr.map(([val,lab])=>`<option value="${esc(val)}" ${String(val)===String(sel)?'selected':''}>${esc(lab)}</option>`).join('');
+  if(t==='armor')c=`<select id="${id}">${opt(AR.map(a=>[a,a]),v)}</select>`;
+  else if(t==='gun')c=`<select id="${id}">${opt([...SH.map(r=>[r.id,r.l]),...(side==='me'?[['none','なし']]:[])],v)}</select>`;
+  else if(t==='melee')c=`<select id="${id}">${opt(ML.map(r=>[r.id,r.l]),v)}</select>`;
+  else if(t==='ok')c=`<select id="${id}">${opt([['false','不可'],['true','可能']],String(v))}</select>`;
+  else if(t==='first')c=`<select id="${id}">${opt([['en','敵の先攻'],['me','君の先攻']],v)}</select>`;
+  else c=`<input id="${id}" type="${t==='number'?'number':'text'}" ${t==='number'?'inputmode="numeric"':''} value="${esc(v??'')}" ${k==='gunName'?'placeholder="例：120ミリマシンガン"':''}>`;
+  return `<label for="${id}">${esc(l)}</label>${c}`}
+function renderForms(){document.getElementById('fme').innerHTML=FME.map(x=>ctl('me',x)).join('');document.getElementById('fen').innerHTML=FEN.map(x=>ctl('en',x)).join('')}
+function syncForms(){for(const[side,F]of[['me',FME],['en',FEN]])for(const[k]of F){const el=document.getElementById(`${side}-${k}`);if(el&&el!==document.activeElement)el.value=String(S[side][k]??'')}
+  const st=document.getElementById('start');st.disabled=S.phase==='battle';st.textContent=S.phase==='battle'?'戦闘中（やり直しはモニターの「最初に戻る」）':'この敵で戦闘開始'}
+function renderRule(){document.getElementById('rule').innerHTML=RULES.map(([k,l])=>`<button data-rule="${k}" aria-pressed="${S.rule===k}">${l}</button>`).join('');document.getElementById('rulenote').textContent=RULES.find(r=>r[0]===S.rule)[2]}
+function renderLog(){const el=document.getElementById('log');
+  el.innerHTML=S.battles.length?S.battles.map((b,i)=>`<details ${i===0?'open':''}><summary>第${b.no}戦 ${esc(b.enemy)}<span>— ${esc(b.result)}</span></summary><ol class="log">${b.log.map(t=>`<li>${esc(t)}</li>`).join('')}</ol></details>`).join(''):'<p class="note">まだ記録はありません</p>'}
+function renderTables(){const tb=(t,cap)=>`<h3 style="font-size:16px;margin:12px 0 6px">${cap}</h3><div class="scroll"><table><thead><tr><th>武器</th>${AR.map(a=>`<th>${a}</th>`).join('')}</tr></thead><tbody>${t.map(r=>`<tr><td>${r.l}</td>${r.v.map(v=>`<td>${dtxt(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;document.getElementById('tables').innerHTML=tb(SH,'射撃戦用')+tb(ML,'白兵戦用')}
+function renderAll(){renderRule();renderMon();renderLog();syncForms()}
+const NUMK=['mob','mobMax','skill','ammo','mob0','escTh','escAfter'];
+function onForm(e){const m=e.target.id.match(/^(me|en)-(.+)$/);if(!m)return;const[,side,k]=m;let v=e.target.value;
+  if(NUMK.includes(k))v=num(v)??0;if(k==='meleeOk')v=v==='true';S[side][k]=v;save();renderMon()}
+for(const id of['fme','fen'])for(const ev of['input','change'])document.getElementById(id).addEventListener(ev,onForm);
+document.getElementById('rule').addEventListener('click',e=>{const b=e.target.closest('[data-rule]');if(!b)return;S.rule=b.dataset.rule;save();renderAll()});
+const mon=document.getElementById('mon');
+mon.addEventListener('input',e=>{if(e.target.id==='gainIn'){S.gain=e.target.value;save();return}const map={bA:'a',bD:'d',bM1:'m1',bM2:'m2'}[e.target.id];if(!map)return;S.b[map]=e.target.value;save();updTot()});
+mon.addEventListener('change',e=>{if(e.target.id==='gainIn')renderMon()});
+mon.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.id!=='gainIn')judge()});
+mon.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
+  if(t.dataset.mode){S.f.mode=t.dataset.mode;S.res='';save();renderMon()}
+  else if(t.dataset.roll){S.b[t.dataset.roll]=String(1+Math.floor(Math.random()*8));save();renderMon()}
+  else if(t.id==='judge')judge();
+  else if(t.id==='skip'){push();addLog('君は攻撃できなかった（弾切れ）');S.res='攻撃をとばしました';S.resCls='';advance();save();renderAll()}
+  else if(t.id==='undo'&&hist.length){S=JSON.parse(hist.pop());save();renderAll()}
+  else if(t.id==='reset')resetBattle();
+  else if(t.id==='finish')finish();
+  else if(t.id==='flee')flee();
+  else if(t.id==='toEnemy'){document.getElementById('encard').scrollIntoView({behavior:'smooth',block:'start'});document.getElementById('en-name').focus({preventScroll:true})}});
+document.getElementById('heal').addEventListener('click',()=>{push();S.me.mob=S.me.mobMax;save();renderAll()});
+document.getElementById('start').addEventListener('click',startBattle);
+renderForms();renderTables();renderAll();
+}
+</script></body></html>
