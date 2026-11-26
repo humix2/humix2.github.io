@@ -58,6 +58,8 @@ h2{font-size:20px;margin:0 0 12px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
 .f{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px 10px;align-items:center}
 .f label{font-size:14px;color:var(--mute)}
+.f textarea{min-height:88px;font:16px/1.5 "M PLUS 1",sans-serif;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px 10px;width:100%;resize:vertical}
+.f label[for=me-equip]{align-self:start;padding-top:10px}
 .f input,.f select{min-height:44px;font:16px "M PLUS 1",sans-serif;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:0 10px;width:100%}
 .f .two{display:flex;gap:8px;align-items:center}
 .f .two input{width:5em}
@@ -121,7 +123,7 @@ const AR=['A','B','C','D','E'];
 const SH=[{id:'s1',l:'ビーム・ライフル／ビーム・キャノン砲',v:[-2,-3,-4,'K','K']},{id:'s2',l:'ビーム・スプレーガン／各種バズーカ砲',v:[-1,-2,-3,-4,'K']},{id:'s3',l:'120ミリライフル／キャノン砲／地雷',v:[0,-1,-2,-3,'K']},{id:'s4',l:'75ミリ対地砲／低出力ビーム砲',v:[0,-1,-2,-3,-4]},{id:'s5',l:'バルカン砲',v:[0,0,-1,-2,-3]}];
 const ML=[{id:'m1',l:'ビーム・サーベル／ヒート・ロッド',v:[-1,-2,-3,'K','K']},{id:'m2',l:'ヒート・サーベル／ヒート・ホーク／ツメ',v:[-1,-1,-2,-3,'K']},{id:'m3',l:'パンチ／キック',v:[0,-1,-2,-3,-4]}];
 const RULES=[['sum','まとめ準拠（p26）','君の回避＝熟練＋機動＋バトル／敵の回避＝機動＋バトル'],['txt','本文準拠（p18）','君の回避＝熟練＋機動（バトルなし）／敵の回避＝機動＋バトル'],['fig','図解準拠（p20）','回避＝熟練＋バトル（両者）']];
-const DEF={rule:'sum',phase:'idle',gain:1,snap:null,me:{name:'',armor:'C',mobMax:10,mob:10,skill:0,gun:'s3',gunName:'',ammo:5,melee:'m2',meleeName:''},en:{name:'RGM-79 ジム',armor:'D',mob0:4,mob:4,skill:6,gun:'s2',melee:'m3',meleeOk:false,first:'en',escTh:6,escAfter:2,pWin:'246',pLose:'176',pEsc:'201'},f:{mode:'shoot',turn:1,step:0,done:0,over:''},b:{a:'',d:'',m1:'',m2:''},res:'',resCls:'',battles:[]};
+const DEF={rule:'sum',phase:'idle',gain:1,snap:null,me:{name:'',armor:'C',mobMax:10,mob:10,skill:0,gun:'s3',gunName:'',ammo:5,melee:'m2',meleeName:'',equip:''},en:{name:'RGM-79 ジム',armor:'D',mob0:4,mob:4,skill:6,gun:'s2',melee:'m3',meleeOk:false,first:'en',escTh:6,escAfter:2},f:{mode:'shoot',turn:1,step:0,done:0,over:''},b:{a:'',d:'',m1:'',m2:''},res:'',resCls:'',battles:[]};
 const KEY='shakunetsu-calc-v2';
 let S=null;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.me||!S.f){S=JSON.parse(JSON.stringify(DEF));try{const o=JSON.parse(localStorage.getItem('shakunetsu-calc-v1'));if(o&&o.me){S.rule=o.rule||S.rule;Object.assign(S.me,o.me)}}catch(e){}}
@@ -166,12 +168,12 @@ function renderMon(){
   h=`<div class="gauges">${gauge('me')}${gauge('en')}</div>`;
   h+=`<div class="status"><b>第${bt.no}戦・ターン${f.turn}</b>${S.phase==='battle'?`<div class="mseg" role="group" aria-label="戦闘の種類"><button data-mode="shoot" aria-pressed="${f.mode==='shoot'}">射撃戦</button><button data-mode="melee" aria-pressed="${f.mode==='melee'}">白兵戦</button></div>`:''}<span style="color:var(--mdim);font-size:14px">終了したターン：${f.done}（本でいう「${f.done}戦闘」）　先攻：${nm(order()[0])}</span></div>`;
   if(S.phase==='end'){
-    if(f.over==='win')h+=`<div class="over" style="color:#c5f08a">敵を撃破した${S.en.pWin?` → ${esc(S.en.pWin)}へ`:''}</div>
+    if(f.over==='win')h+=`<div class="over" style="color:#c5f08a">敵を撃破した</div>
       <div class="acts"><span class="gain">熟練P ＋<input id="gainIn" inputmode="numeric" value="${S.gain}" aria-label="熟練Pの上昇量"></span><button class="btn go" id="finish">熟練Pを上げて次の戦闘へ</button>${resetBtn()}${undoBtn()}</div>
       <p class="note" style="color:var(--mdim)">現在の熟練P ${S.me.skill} → ${S.me.skill+(num(S.gain)??0)}。パラグラフに上昇量の指示があればそれに合わせてください。</p>`;
-    else if(f.over==='lose')h+=`<div class="over" style="color:#ffb19f">敵に撃破された${S.en.pLose?` → ${esc(S.en.pLose)}へ`:''}</div>
+    else if(f.over==='lose')h+=`<div class="over" style="color:#ffb19f">敵に撃破された</div>
       <div class="acts">${resetBtn()}<button class="btn" id="finish">記録して待機に戻る</button>${undoBtn()}</div>`;
-    else h+=`<div class="over">逃亡した${S.en.pEsc?` → ${esc(S.en.pEsc)}へ`:''}</div>
+    else h+=`<div class="over">逃亡した</div>
       <div class="acts"><button class="btn go" id="finish">待機に戻る</button>${resetBtn()}${undoBtn()}</div>`;
   }else if(f.mode==='shoot'){
     const{a,d,eP,uB}=c,noAmmo=a==='me'&&(S.me.gun==='none'||S.me.ammo<=0);
@@ -266,15 +268,16 @@ function restart(){
   S.battles=[];S.phase='idle';S.snap=null;S.en.mob=S.en.mob0;S.f={mode:'shoot',turn:1,step:0,done:0,over:''};S.b={a:'',d:'',m1:'',m2:''};
   S.res='';S.resCls='';save();renderAll();window.scrollTo({top:0,behavior:'smooth'});
 }
-function flee(){if(!canEsc())return;push();S.f.over='esc';S.phase='end';cb().result='逃亡';addLog(`逃亡した${S.en.pEsc?'（'+S.en.pEsc+'へ）':''}`);S.res='';save();renderAll()}
-const FME=[['name','機種名','text'],['armor','装甲','armor'],['mob','機動P（現在）','number'],['mobMax','機動P（上限）','number'],['skill','熟練P','number'],['gun','射撃武器','gun'],['gunName','射撃武器名','text'],['ammo','残弾','number'],['melee','白兵武器','melee'],['meleeName','白兵武器名','text']];
-const FEN=[['name','敵機種','text'],['armor','装甲','armor'],['mob0','機動P','number'],['skill','敵パイロット熟練P','number'],['gun','使用火器','gun'],['melee','白兵武器','melee'],['meleeOk','白兵戦','ok'],['first','先攻','first'],['escTh','逃亡条件（熟練＋機動）','number'],['escAfter','逃亡可能ターン','number'],['pWin','撃破した →','text'],['pLose','撃破された →','text'],['pEsc','逃亡する →','text']];
+function flee(){if(!canEsc())return;push();S.f.over='esc';S.phase='end';cb().result='逃亡';addLog('逃亡した');S.res='';save();renderAll()}
+const FME=[['name','機種名','text'],['armor','装甲','armor'],['mob','機動P（現在）','number'],['mobMax','機動P（上限）','number'],['skill','熟練P','number'],['gun','射撃武器','gun'],['gunName','射撃武器名','text'],['ammo','残弾','number'],['melee','白兵武器','melee'],['meleeName','白兵武器名','text'],['equip','装備','area']];
+const FEN=[['name','敵機種','text'],['armor','装甲','armor'],['mob0','機動P','number'],['skill','敵パイロット熟練P','number'],['gun','使用火器','gun'],['melee','白兵武器','melee'],['meleeOk','白兵戦','ok'],['first','先攻','first'],['escTh','逃亡条件（熟練＋機動）','number'],['escAfter','逃亡可能ターン','number']];
 function ctl(side,[k,l,t]){const id=`${side}-${k}`,v=S[side][k];let c;
   const opt=(arr,sel)=>arr.map(([val,lab])=>`<option value="${esc(val)}" ${String(val)===String(sel)?'selected':''}>${esc(lab)}</option>`).join('');
   if(t==='armor')c=`<select id="${id}">${opt(AR.map(a=>[a,a]),v)}</select>`;
   else if(t==='gun')c=`<select id="${id}">${opt([...SH.map(r=>[r.id,r.l]),...(side==='me'?[['none','なし']]:[])],v)}</select>`;
   else if(t==='melee')c=`<select id="${id}">${opt(ML.map(r=>[r.id,r.l]),v)}</select>`;
   else if(t==='ok')c=`<select id="${id}">${opt([['false','不可'],['true','可能']],String(v))}</select>`;
+  else if(t==='area')c=`<textarea id="${id}" rows="3" placeholder="入手した装備などをメモ（複数行可）">${esc(v??'')}</textarea>`;
   else if(t==='first')c=`<select id="${id}">${opt([['en','敵の先攻'],['me','君の先攻']],v)}</select>`;
   else c=`<input id="${id}" type="${t==='number'?'number':'text'}" ${t==='number'?'inputmode="numeric"':''} value="${esc(v??'')}" ${k==='gunName'?'placeholder="例：120ミリマシンガン"':''}>`;
   return `<label for="${id}">${esc(l)}</label>${c}`}
