@@ -93,7 +93,7 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;d
 .scene .me{--ma:#93a866;--md:#6d7f48;--mv:#ffe27a}
 .scene .en{--ma:#cfc8b2;--md:#9e977f;--mv:#ff5a3c}
 .scene .lbl{fill:#8fa77a;font:600 12px "M PLUS 1",sans-serif}
-.scene .fxt{font:800 24px "M PLUS 1",sans-serif;paint-order:stroke;stroke:#0e150b;stroke-width:5px}
+.scene .fxt{font:800 26px "M PLUS 1",sans-serif;paint-order:stroke;stroke:#0b1109;stroke-width:4px}
 .scene .tog{position:absolute;top:8px;right:8px;min-height:32px;padding:0 10px;border-radius:8px;border:1px solid #4b6340;background:#1b2616cc;color:var(--mink);font:600 12px "M PLUS 1",sans-serif;cursor:pointer}
 .scene.busy{cursor:pointer}
 .scene.busy::after{content:'タップでスキップ';position:absolute;left:12px;top:10px;font-size:12px;color:var(--mdim)}
@@ -104,7 +104,7 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;d
   .band{padding-top:14px}
   .sub{font-size:13px;margin-bottom:10px}
   .scene{position:sticky;top:0;z-index:5;margin-bottom:8px;border-radius:14px;box-shadow:inset 0 0 0 2px #3c5130,0 6px 16px #0008}
-  .scene .tog{top:6px;right:auto;left:6px;min-height:28px;font-size:11px;padding:0 8px}
+  .scene .tog{top:6px;right:auto;left:50%;transform:translateX(-50%);min-height:28px;font-size:11px;padding:0 8px}
   .scene.busy::after{left:auto;right:10px;top:10px}
   .mon{padding:14px}
   .gauges{gap:10px;margin-bottom:10px}
@@ -402,8 +402,11 @@ const wait=ms=>new Promise(r=>{if(skipFx)return r();const t=setTimeout(r,ms);wai
 function mk(tag,at,parent=FXL){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);parent.appendChild(e);return e}
 // 終了は animation.finished ではなくタイマーで待つ（環境によって finished が届かないことがあるため）
 function an(el,kf,opt){const a=el.animate(kf,{fill:'forwards',easing:'ease-out',...opt});if(skipFx)a.finish();return wait((opt.duration||0)+(opt.delay||0))}
-function txt(x,y,s,col){const t=mk('text',{x,y,'text-anchor':'middle',class:'fxt',fill:col});t.textContent=s;
-  return an(t,[{transform:'translateY(0)',opacity:1},{transform:'translateY(-24px)',opacity:1,offset:.7},{transform:'translateY(-32px)',opacity:0}],{duration:1100})}
+// 演出の文字。背景の緑に埋もれないよう、暗い下地の上に明るい色で表示する
+function txt(x,y,s,col){y+=16;const g=mk('g',{}),t=mk('text',{x,y,'text-anchor':'middle',class:'fxt',fill:col},g);t.textContent=s;
+  let b=null;try{b=t.getBBox()}catch(e){}
+  if(b&&b.width){const r=document.createElementNS(NS,'rect');for(const[k,v]of Object.entries({x:b.x-9,y:b.y-3,width:b.width+18,height:b.height+6,rx:9,fill:'#0b1109',opacity:.82,stroke:col,'stroke-width':1.5}))r.setAttribute(k,v);g.insertBefore(r,t)}
+  return an(g,[{transform:'translateY(6px)',opacity:0},{transform:'translateY(0)',opacity:1,offset:.15},{transform:'translateY(-8px)',opacity:1,offset:.75},{transform:'translateY(-14px)',opacity:0}],{duration:1200})}
 function burst(x,y,col,n=8,r=26){const g=mk('g',{transform:`translate(${x},${y})`}),inner=mk('g',{},g);
   mk('circle',{r:r*.55,fill:col,opacity:.8},inner);
   for(let i=0;i<n;i++){const a=i/n*Math.PI*2;mk('line',{x1:Math.cos(a)*6,y1:Math.sin(a)*6,x2:Math.cos(a)*r,y2:Math.sin(a)*r,stroke:col,'stroke-width':3,'stroke-linecap':'round'},inner)}
@@ -415,7 +418,7 @@ function shot(a,mode){
   an(mk('circle',{cx:x0,cy:y0,r:9,fill:'#fff6c8'}),[{opacity:1},{opacity:0}],{duration:220});
   const bl=mk('ellipse',{cx:0,cy:0,rx:beam?18:8,ry:beam?3:2.5,fill:col});
   return an(bl,[{transform:`translate(${x0}px,${y0}px)`,opacity:1},{transform:`translate(${x1}px,${y1}px)`,opacity:1,offset:.95},{transform:`translate(${x1}px,${y1}px)`,opacity:0}],{duration:mode==='miss'?420:260,easing:'linear'})}
-function dodge(d){txt(X[d],CY-55,'回避','#c5f08a');
+function dodge(d){txt(X[d],CY-55,'回避','#7fe3ff');
   return an(bodyOf(d),[{transform:'none'},{transform:'translate(-26px,-34px)',offset:.4},{transform:'translate(-26px,-34px)',offset:.6},{transform:'none'}],{duration:720,easing:'ease-in-out'})}
 async function boom(d){const x=X[d];
   for(let i=0;i<3;i++){const c=mk('circle',{cx:x+(i-1)*16,cy:CY-14+i*14,r:11,fill:i%2?'#ffb347':'#ff6a3d'});c.style.transformBox='fill-box';c.style.transformOrigin='center';
@@ -424,17 +427,17 @@ async function boom(d){const x=X[d];
   await an(bodyOf(d),[{transform:'none',opacity:1},{transform:'rotate(-24deg) translateY(6px)',opacity:.3}],{duration:900,delay:300})}
 async function onHit(d,v,kill){const x=X[d];burst(x,CY,'#ffd27a',10,30);
   an(bodyOf(d),[{transform:'none',opacity:1},{transform:'translateX(-10px)',opacity:.4},{transform:'translateX(4px)',opacity:1},{transform:'translateX(-3px)',opacity:.5},{transform:'none',opacity:1}],{duration:420});
-  if(v!=='K')txt(x,CY-55,v===0?'無傷':String(v),v===0?'#dcefb8':'#ff8a6b');
+  if(v!=='K')txt(x,CY-55,v===0?'無傷':String(v),v===0?'#ffffff':'#ff7a66');
   if(kill)await boom(d);else await wait(750)}
 async function fxShoot(e){
   if(e.o==='miss'){const p=dodge(e.d);await shot(e.a,'miss');await p;return}
-  if(e.o==='tie'){await shot(e.a,'tie');burst(300,CY,'#ffffff',6,18);await txt(300,CY-40,'同値','#dcefb8');return}
+  if(e.o==='tie'){await shot(e.a,'tie');burst(300,CY,'#ffffff',6,18);await txt(300,CY-40,'同値','#ffffff');return}
   await shot(e.a,'hit');await onHit(e.d,e.v,e.o==='kill')}
 function slash(d){const x=X[d],p=mk('path',{d:`M${x-30} ${CY-55} Q${x+38} ${CY-20} ${x-8} ${CY+42}`,stroke:'#fff8d0',fill:'none','stroke-width':5,'stroke-linecap':'round',pathLength:100,'stroke-dasharray':100});
   return an(p,[{strokeDashoffset:100,opacity:1},{strokeDashoffset:0,opacity:1,offset:.6},{strokeDashoffset:0,opacity:0}],{duration:380})}
 async function fxMelee(e){
   if(e.o==='tie'){const kf=[{transform:'none'},{transform:'translateX(120px)',offset:.45},{transform:'translateX(120px)',offset:.6},{transform:'none'}];
-    const p=Promise.all([an(bodyOf('me'),kf,{duration:820}),an(bodyOf('en'),kf,{duration:820})]);await wait(370);burst(300,CY,'#ffffff',10,30);txt(300,CY-50,'同値','#dcefb8');await p;return}
+    const p=Promise.all([an(bodyOf('me'),kf,{duration:820}),an(bodyOf('en'),kf,{duration:820})]);await wait(370);burst(300,CY,'#ffffff',10,30);txt(300,CY-50,'同値','#ffffff');await p;return}
   const b=bodyOf(e.a);await an(b,[{transform:'none'},{transform:'translateX(240px)'}],{duration:320,easing:'ease-in'});
   slash(e.d);await onHit(e.d,e.v,e.o==='kill');
   await an(b,[{transform:'translateX(240px)'},{transform:'none'}],{duration:420})}
