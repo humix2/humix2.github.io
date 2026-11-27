@@ -77,6 +77,8 @@ th:first-child,td:first-child{text-align:left;white-space:normal}
 details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 .note{font-size:13px;color:var(--mute)}
 @media(max-width:600px){.eq .lab{width:auto;flex-basis:100%}.f{grid-template-columns:6.5em minmax(0,1fr)}table{font-size:13px}}
+.manual{margin-top:14px;border-top:1px solid #3c5130}
+.manual summary{color:var(--mdim);font-size:14px}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 .gauges.one{grid-template-columns:minmax(0,1fr)}
 .logs details{border-bottom:1px solid var(--line);margin:0}
@@ -85,7 +87,7 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;d
 .esc .btn{margin-left:8px;min-height:40px}
 .gain{display:inline-flex;align-items:center;gap:6px}
 .scene{position:relative;background:linear-gradient(#34452a,#1b2616 75%);border-radius:16px;margin-bottom:12px;box-shadow:inset 0 0 0 2px #3c5130;overflow:hidden}
-.scene svg{display:block;width:100%;height:auto;max-height:280px}
+.scene svg{display:block;width:100%;height:auto;max-height:340px}
 .scene .body{transform-box:fill-box;transform-origin:50% 100%}
 .scene .body.down{opacity:.3;transform:rotate(-24deg) translateY(6px)}
 .scene .me{--ma:#93a866;--md:#6d7f48;--mv:#ffe27a}
@@ -97,14 +99,35 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;d
 .scene.busy::after{content:'タップでスキップ';position:absolute;left:12px;top:10px;font-size:12px;color:var(--mdim)}
 .mon.busy .acts,.mon.busy .esc,.mon.busy .eq,.mon.busy .mseg{opacity:.45;pointer-events:none}
 .gain input{width:56px;min-height:44px;font:700 20px "Barlow Condensed",sans-serif;text-align:center;border-radius:8px;border:1px solid #4b6340;background:#0e150b;color:var(--mink)}
+/* スマホ：戦闘シーンを上部に固定し、モニターを詰めてボタンを近づける（上の指定を上書きするため最後に置く） */
+@media(max-width:700px){
+  .band{padding-top:14px}
+  .sub{font-size:13px;margin-bottom:10px}
+  .scene{position:sticky;top:0;z-index:5;margin-bottom:8px;border-radius:14px;box-shadow:inset 0 0 0 2px #3c5130,0 6px 16px #0008}
+  .scene .tog{top:6px;right:auto;left:6px;min-height:28px;font-size:11px;padding:0 8px}
+  .scene.busy::after{left:auto;right:10px;top:10px}
+  .mon{padding:14px}
+  .gauges{gap:10px;margin-bottom:10px}
+  .g .big{font-size:34px}
+  .g .meta{display:none}
+  .status{padding-top:10px;margin-bottom:6px}
+  .status b{font-size:19px}
+  .status>span{font-size:12px!important}
+  .who{font-size:15px;margin:4px 0 8px}
+  .acts{margin-top:8px}
+  .btn.go{flex:1 1 100%;min-height:52px;font-size:17px}
+  .res{font-size:15px}
+}
 </style></head><body>
 <div class="band">
   <div class="top">
     <div><h1>灼熱の追撃 戦闘計算機</h1><p class="sub">敵と遭遇したら敵データを入れて「戦闘開始」。「ターン実行」でダイスと判定をまとめて行います（実物のダイスを使うときはバトルPを入れて「入力値で判定」）。入力はこのブラウザに保存されます。</p></div>
     <div><div class="seg" id="rule" role="group" aria-label="回避数の計算式"></div><div class="rulenote" id="rulenote"></div></div>
   </div>
+  <div class="arena">
   <section class="scene" id="scene"></section>
   <section class="mon" id="mon" aria-live="polite"></section>
+  </div>
   <div class="cards">
     <section class="card"><h2>自機（戦闘記録カード）</h2><div class="f" id="fme"></div>
       <button class="btn ghost" id="heal">機動Pを上限まで回復</button></section>
@@ -159,7 +182,7 @@ function gauge(s){const u=S[s],mx=Math.max(1,maxOf(s)),p=Math.max(0,Math.min(100
   <div class="meta">${s==='me'?`射撃：${esc(gunOf('me'))}　残弾 ${S.me.ammo}`:`火器：${esc(gunOf('en'))}`}</div></div>`}
 function canEsc(){return S.f.done>=S.en.escAfter&&S.me.skill+S.me.mob>=S.en.escTh}
 function renderMon(){
-  const f=S.f,c=calc(),bt=cb();let h='';
+  const f=S.f,c=calc(),bt=cb();let h='',man='';
   if(S.phase==='idle'){
     h=`<div class="gauges one">${gauge('me')}</div><div class="status"><b>待機中</b><span style="color:var(--mdim);font-size:14px">これまでの交戦：${S.battles.length}回</span></div>
     <p class="who">敵と遭遇したら、敵データを入力して「この敵で戦闘開始」</p>
@@ -180,19 +203,22 @@ function renderMon(){
     const{a,d,eP,uB}=c,noAmmo=a==='me'&&(S.me.gun==='none'||S.me.ammo<=0);
     h+=`<p class="who">${nm(a)}の攻撃 → ${nm(d)}の回避 <span>（${esc(gunOf(a))}）</span></p>`;
     if(noAmmo)h+=`<p class="warn">射撃武器がないか弾切れです。白兵戦に移るか逃亡するしかありません（p24）。</p>`;
-    h+=`<div class="eq"><span class="lab">${nm(a)}の攻撃数</span><span class="terms">熟練 ${S[a].skill} ＋ バトル</span><input id="bA" inputmode="numeric" value="${esc(S.b.a)}" aria-label="攻撃側のバトルP"><button class="btn d8" data-roll="a">d8</button><span class="tot" id="tA">${c.A??'–'}</span></div>`;
-    h+=`<div class="eq"><span class="lab">${nm(d)}の回避数</span><span class="terms">${eP.map(p=>p[0]+' '+p[1]).join(' ＋ ')}${uB?' ＋ バトル':''}</span>${uB?`<input id="bD" inputmode="numeric" value="${esc(S.b.d)}" aria-label="回避側のバトルP"><button class="btn d8" data-roll="d">d8</button>`:''}<span class="tot" id="tD">${c.D??'–'}</span></div>`;
-    h+=`<div class="acts"><button class="btn go" id="auto">ターン実行（ダイス自動）</button><button class="btn" id="judge" ${noAmmo?'disabled':''}>入力値で判定</button>${noAmmo?'<button class="btn" id="skip">この攻撃をとばす</button>':''}${undoBtn()}${resetBtn()}</div>`;
+    h+=`<div class="acts"><button class="btn go" id="auto">ターン実行（ダイス自動）</button>${noAmmo?'<button class="btn" id="skip">この攻撃をとばす</button>':''}${undoBtn()}${resetBtn()}</div>`;
+    man=`<div class="eq"><span class="lab">${nm(a)}の攻撃数</span><span class="terms">熟練 ${S[a].skill} ＋ バトル</span><input id="bA" inputmode="numeric" value="${esc(S.b.a)}" aria-label="攻撃側のバトルP"><button class="btn d8" data-roll="a">d8</button><span class="tot" id="tA">${c.A??'–'}</span></div>`
+      +`<div class="eq"><span class="lab">${nm(d)}の回避数</span><span class="terms">${eP.map(p=>p[0]+' '+p[1]).join(' ＋ ')}${uB?' ＋ バトル':''}</span>${uB?`<input id="bD" inputmode="numeric" value="${esc(S.b.d)}" aria-label="回避側のバトルP"><button class="btn d8" data-roll="d">d8</button>`:''}<span class="tot" id="tD">${c.D??'–'}</span></div>`
+      +`<div class="acts"><button class="btn" id="judge" ${noAmmo?'disabled':''}>入力値で判定</button></div>`;
   }else{
     if(!S.en.meleeOk)h+=`<p class="warn">敵データで白兵戦が「不可」になっています。パラグラフの指示を確認してください。</p>`;
     h+=`<p class="who">白兵戦 <span>（君：${esc(melOf('me'))}／敵：${esc(melOf('en'))}）</span></p>`;
-    h+=`<div class="eq"><span class="lab">君の攻撃数</span><span class="terms">熟練 ${S.me.skill} ＋ 機動 ${S.me.mob} ＋ バトル</span><input id="bM1" inputmode="numeric" value="${esc(S.b.m1)}" aria-label="君のバトルP"><button class="btn d8" data-roll="m1">d8</button><span class="tot" id="tM">${c.M??'–'}</span></div>`;
-    h+=`<div class="eq"><span class="lab">敵の攻撃数</span><span class="terms">熟練 ${S.en.skill} ＋ 機動 ${S.en.mob} ＋ バトル</span><input id="bM2" inputmode="numeric" value="${esc(S.b.m2)}" aria-label="敵のバトルP"><button class="btn d8" data-roll="m2">d8</button><span class="tot" id="tE">${c.E??'–'}</span></div>`;
-    h+=`<div class="acts"><button class="btn go" id="auto">ターン実行（ダイス自動）</button><button class="btn" id="judge">入力値で判定</button>${undoBtn()}${resetBtn()}</div>`;
+    h+=`<div class="acts"><button class="btn go" id="auto">ターン実行（ダイス自動）</button>${undoBtn()}${resetBtn()}</div>`;
+    man=`<div class="eq"><span class="lab">君の攻撃数</span><span class="terms">熟練 ${S.me.skill} ＋ 機動 ${S.me.mob} ＋ バトル</span><input id="bM1" inputmode="numeric" value="${esc(S.b.m1)}" aria-label="君のバトルP"><button class="btn d8" data-roll="m1">d8</button><span class="tot" id="tM">${c.M??'–'}</span></div>`
+      +`<div class="eq"><span class="lab">敵の攻撃数</span><span class="terms">熟練 ${S.en.skill} ＋ 機動 ${S.en.mob} ＋ バトル</span><input id="bM2" inputmode="numeric" value="${esc(S.b.m2)}" aria-label="敵のバトルP"><button class="btn d8" data-roll="m2">d8</button><span class="tot" id="tE">${c.E??'–'}</span></div>`
+      +`<div class="acts"><button class="btn" id="judge">入力値で判定</button></div>`;
   }
   h+=`<div class="res ${S.resCls}">${esc(S.res)}</div>`;
   if(S.phase==='battle'){const e=canEsc(),need=S.en.escTh,have=S.me.skill+S.me.mob;
     h+=`<div class="esc">逃亡：熟練＋機動 = <b>${have}</b>（条件 ${need} 以上）、${S.en.escAfter}ターン終了後から → <b>${e?'可能':'不可'}</b>${e?'<button class="btn" id="flee">逃亡する</button>':''}</div>`}
+  if(man)h+=`<details class="manual" ${S.manual?'open':''}><summary>実物のダイスで入力する</summary>${man}</details>`;
   document.getElementById('mon').innerHTML=h;
 }
 function updTot(){const c=calc(),set=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v??'–'};set('tA',c.A);set('tD',c.D);set('tM',c.M);set('tE',c.E)}
@@ -314,6 +340,7 @@ document.getElementById('rule').addEventListener('click',e=>{const b=e.target.cl
 const mon=document.getElementById('mon');
 mon.addEventListener('input',e=>{if(e.target.id==='gainIn'){S.gain=e.target.value;save();return}const map={bA:'a',bD:'d',bM1:'m1',bM2:'m2'}[e.target.id];if(!map)return;S.b[map]=e.target.value;save();updTot()});
 mon.addEventListener('change',e=>{if(e.target.id==='gainIn')renderMon()});
+mon.addEventListener('toggle',e=>{if(e.target.classList&&e.target.classList.contains('manual')){S.manual=e.target.open;save()}},true);
 mon.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'&&e.target.id!=='gainIn')judge()});
 mon.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(t.dataset.mode){S.f.mode=t.dataset.mode;S.res='';save();renderMon()}
@@ -352,7 +379,7 @@ const MT={
   tank:{l:'戦車型',mz:[50,-76],g:R(-26,-80,76,8,3,KC)+R(-26,-68,68,8,3,KC)+P.barm(-26)+R(-18,-52,36,34,9,'a')+R(-9,-46,18,10,3,'d')+R(-36,-20,72,20,10,KC)+[-24,-8,8,24].map(x=>`<circle cx="${x}" cy="-10" r="5" style="fill:var(--md)"/>`).join('')+P.head()+P.farm()}
 };
 const mtOf=s=>MT[S[s].mtype]?S[s].mtype:'std';
-SC.innerHTML=`<svg viewBox="0 0 600 200" role="img" aria-label="戦闘シーン">
+SC.innerHTML=`<svg viewBox="0 0 600 200" preserveAspectRatio="xMidYMax slice" role="img" aria-label="戦闘シーン">
 <defs>${Object.entries(MT).map(([k,t])=>`<g id="mt-${k}">${t.g}</g>`).join('')}</defs>
 <path d="M0 150 Q120 132 240 148 T480 140 T600 146 V200 H0Z" fill="#2a3820" opacity=".7"/>
 <path d="M0 176 Q80 164 170 174 T360 172 T600 170 V200 H0Z" fill="#4a5a34" opacity=".8"/>
@@ -360,6 +387,11 @@ SC.innerHTML=`<svg viewBox="0 0 600 200" role="img" aria-label="戦闘シーン"
 <g class="unit en" id="uen" transform="translate(470,176) scale(-1,1)"><g class="body" id="ben"><use id="gen" href="#mt-std"/></g></g>
 <text class="lbl" id="lme" x="130" y="194" text-anchor="middle"></text><text class="lbl" id="len" x="470" y="194" text-anchor="middle"></text>
 <g id="fxl"></g></svg><button class="tog" id="fxTog"></button>`;
+// スマホでは余白を切り詰めて機体を大きく見せる
+const NARROW=matchMedia('(max-width:700px)'),setVB=()=>{const n=NARROW.matches,lm=document.getElementById('lme'),le=document.getElementById('len');
+  SC.querySelector('svg').setAttribute('viewBox',n?'80 26 440 174':'0 0 600 200');
+  lm.setAttribute('x',n?86:130);lm.setAttribute('text-anchor',n?'start':'middle');le.setAttribute('x',n?514:470);le.setAttribute('text-anchor',n?'end':'middle')};
+NARROW.addEventListener('change',setVB);setVB();
 const FXL=document.getElementById('fxl'),RM=matchMedia('(prefers-reduced-motion: reduce)');
 const X={me:130,en:470},CY=124,GY=176;
 const muzzle=s=>{const m=MT[mtOf(s)].mz;return[X[s]+(s==='me'?1:-1)*m[0],GY+m[1]]};
