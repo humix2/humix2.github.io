@@ -99,10 +99,24 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;d
 .scene.busy::after{content:'タップでスキップ';position:absolute;left:12px;top:10px;font-size:12px;color:var(--mdim)}
 .mon.busy .acts,.mon.busy .esc,.mon.busy .eq,.mon.busy .mseg{opacity:.45;pointer-events:none}
 .gain input{width:56px;min-height:44px;font:700 20px "Barlow Condensed",sans-serif;text-align:center;border-radius:8px;border:1px solid #4b6340;background:#0e150b;color:var(--mink)}
+.memo{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:12px}
+.memo h2{font-size:16px;margin:0 0 8px}
+.memo-row{display:flex;flex-wrap:wrap;gap:10px}
+.memo-row label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.memo-row .grow{flex:1 1 240px}
+.memo input{width:7em;min-height:44px;font:700 22px "Barlow Condensed",sans-serif;text-align:center;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.memo textarea{min-height:44px;font:15px/1.5 "M PLUS 1",sans-serif;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px 10px;resize:vertical;width:100%}
+.memo .note{margin:6px 0 0}
 /* スマホ：戦闘シーンを上部に固定し、モニターを詰めてボタンを近づける（上の指定を上書きするため最後に置く） */
 @media(max-width:700px){
   .band{padding-top:14px}
   .sub{font-size:13px;margin-bottom:10px}
+  .memo{padding:10px 12px}
+  .memo h2{font-size:15px;margin-bottom:6px}
+  .memo-row{flex-wrap:nowrap;gap:8px}
+  .memo-row .grow{flex:1 1 0}
+  .memo input{width:4.6em}
+  .memo .note{font-size:12px}
   .scene{position:sticky;top:0;z-index:5;margin-bottom:8px;border-radius:14px;box-shadow:inset 0 0 0 2px #3c5130,0 6px 16px #0008}
   .scene .tog{top:6px;right:auto;left:50%;transform:translateX(-50%);min-height:28px;font-size:11px;padding:0 8px}
   .scene.busy::after{left:auto;right:10px;top:10px}
@@ -124,6 +138,12 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;d
     <div><h1>灼熱の追撃 戦闘計算機</h1><p class="sub">敵と遭遇したら敵データを入れて「戦闘開始」。「ターン実行」でダイスと判定をまとめて行います（実物のダイスを使うときはバトルPを入れて「入力値で判定」）。入力はこのブラウザに保存されます。</p></div>
     <div><div class="seg" id="rule" role="group" aria-label="回避数の計算式"></div><div class="rulenote" id="rulenote"></div></div>
   </div>
+  <section class="memo" aria-label="中断メモ">
+    <h2>中断メモ</h2>
+    <div class="memo-row"><label>パラグラフ<input id="memo-para" inputmode="numeric" autocomplete="off" placeholder="例：123"></label>
+      <label class="grow">メモ<textarea id="memo-text" rows="2" placeholder="中断したときの状況など"></textarea></label></div>
+    <p class="note" id="memo-at"></p>
+  </section>
   <div class="arena">
   <section class="scene" id="scene"></section>
   <section class="mon" id="mon" aria-live="polite"></section>
@@ -280,7 +300,7 @@ function startBattle(){
   addLog(`${S.en.name||'敵'}と交戦開始（${nm(order()[0])}の先攻）　自機 機動P ${S.me.mob}・熟練P ${S.me.skill}`);
   S.snap=null;S.snap=JSON.stringify(S);save();renderAll();document.getElementById('mon').scrollIntoView({behavior:'smooth',block:'start'});
 }
-function resetBattle(){if(!S.snap)return;push();const sn=S.snap;S=JSON.parse(sn);S.snap=sn;S.res='この戦闘の最初に戻しました';S.resCls='';save();renderAll()}
+function resetBattle(){if(!S.snap)return;push();const sn=S.snap,memo=S.memo;S=JSON.parse(sn);S.snap=sn;S.memo=memo;S.res='この戦闘の最初に戻しました';S.resCls='';save();renderAll()}
 function finish(){
   push();const b=cb();
   if(S.f.over==='win'){const g=num(S.gain)??0;S.me.skill+=g;if(b)b.result=`撃破（熟練+${g}）`;addLog(`熟練P +${g} → ${S.me.skill}`)}
@@ -322,7 +342,9 @@ function renderRule(){document.getElementById('rule').innerHTML=RULES.map(([k,l]
 function renderLog(){const el=document.getElementById('log');
   el.innerHTML=S.battles.length?S.battles.map((b,i)=>`<details ${i===0?'open':''}><summary>第${b.no}戦 ${esc(b.enemy)}<span>— ${esc(b.result)}</span></summary><ol class="log">${b.log.map(t=>`<li>${esc(t)}</li>`).join('')}</ol></details>`).join(''):'<p class="note">まだ記録はありません</p>'}
 function renderTables(){const tb=(t,cap)=>`<h3 style="font-size:16px;margin:12px 0 6px">${cap}</h3><div class="scroll"><table><thead><tr><th>武器</th>${AR.map(a=>`<th>${a}</th>`).join('')}</tr></thead><tbody>${t.map(r=>`<tr><td>${r.l}</td>${r.v.map(v=>`<td>${dtxt(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;document.getElementById('tables').innerHTML=tb(SH,'射撃戦用')+tb(ML,'白兵戦用')}
-function renderAll(){renderRule();renderMon();renderLog();syncForms();syncScene()}
+function syncMemo(){const m=S.memo||{};for(const[id,k]of[['memo-para','para'],['memo-text','text']]){const el=document.getElementById(id);if(el!==document.activeElement)el.value=m[k]||''}
+  document.getElementById('memo-at').textContent=m.at?`最終更新：${m.at}`:'本を中断するときに、いまのパラグラフ番号を書いておきましょう。'}
+function renderAll(){renderRule();renderMon();renderLog();syncForms();syncScene();syncMemo()}
 const MTYPES=[['std','標準型'],['cannon','キャノン型'],['sniper','狙撃型'],['light','軽装型'],['hover','重装ホバー型'],['melee','格闘型'],['amphib','水陸両用型'],['tank','戦車型']];
 // 機種名からタイプを推測（先に書いたものが優先）。当てはまらなければ変更しない
 const GUESS=[['スナイパー','sniper'],['ライトアーマー','light'],['タンク','tank'],['キャノン','cannon'],['ドム','hover'],['グフ','melee'],['ズゴック','amphib'],['ザク','std'],['ジム','std']];
@@ -348,7 +370,7 @@ mon.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return
   else if(t.id==='auto')autoTurn();
   else if(t.id==='judge')judge();
   else if(t.id==='skip'){push();addLog('君は攻撃できなかった（弾切れ）');S.res='攻撃をとばしました';S.resCls='';advance();save();renderAll()}
-  else if(t.id==='undo'&&hist.length){S=JSON.parse(hist.pop());save();renderAll()}
+  else if(t.id==='undo'&&hist.length){const memo=S.memo;S=JSON.parse(hist.pop());S.memo=memo;save();renderAll()}
   else if(t.id==='reset')resetBattle();
   else if(t.id==='finish')finish();
   else if(t.id==='flee')flee();
@@ -356,6 +378,8 @@ mon.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return
 document.getElementById('heal').addEventListener('click',()=>{push();S.me.mob=S.me.mobMax;save();renderAll()});
 document.getElementById('start').addEventListener('click',startBattle);
 document.getElementById('restart').addEventListener('click',restart);
+for(const[id,k]of[['memo-para','para'],['memo-text','text']])document.getElementById(id).addEventListener('input',e=>{
+  S.memo={...(S.memo||{}),[k]:e.target.value,at:new Date().toLocaleString('ja-JP',{dateStyle:'medium',timeStyle:'short'})};save();syncMemo()});
 
 // ===== 戦闘シーン（オリジナルの簡易シルエットによる演出） =====
 const SC=document.getElementById('scene'),NS='http://www.w3.org/2000/svg';
