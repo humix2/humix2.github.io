@@ -99,6 +99,9 @@ details{margin-top:16px}summary{cursor:pointer;font-weight:600;min-height:44px;d
 .scene.busy::after{content:'タップでスキップ';position:absolute;left:12px;top:10px;font-size:12px;color:var(--mdim)}
 .mon.busy .acts,.mon.busy .esc,.mon.busy .eq,.mon.busy .mseg{opacity:.45;pointer-events:none}
 .gain input{width:56px;min-height:44px;font:700 20px "Barlow Condensed",sans-serif;text-align:center;border-radius:8px;border:1px solid #4b6340;background:#0e150b;color:var(--mink)}
+.card .btn.cp{min-height:36px;font-size:13px;padding:0 12px;margin:6px 0 10px}
+.cprow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cpmsg{font-size:13px;color:var(--grn)}
 .memo{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:12px}
 .memo h2{font-size:16px;margin:0 0 8px}
 .memo-row{display:flex;flex-wrap:wrap;gap:10px}
@@ -340,7 +343,18 @@ function syncForms(){for(const[side,F]of[['me',FME],['en',FEN]])for(const[k]of F
   const st=document.getElementById('start');st.disabled=S.phase==='battle';st.textContent=S.phase==='battle'?'戦闘中（やり直しはモニターの「最初に戻る」）':'この敵で戦闘開始'}
 function renderRule(){document.getElementById('rule').innerHTML=RULES.map(([k,l])=>`<button data-rule="${k}" aria-pressed="${S.rule===k}">${l}</button>`).join('');document.getElementById('rulenote').textContent=RULES.find(r=>r[0]===S.rule)[2]}
 function renderLog(){const el=document.getElementById('log');
-  el.innerHTML=S.battles.length?S.battles.map((b,i)=>`<details ${i===0?'open':''}><summary>第${b.no}戦 ${esc(b.enemy)}<span>— ${esc(b.result)}</span></summary><ol class="log">${b.log.map(t=>`<li>${esc(t)}</li>`).join('')}</ol></details>`).join(''):'<p class="note">まだ記録はありません</p>'}
+  el.innerHTML=S.battles.length?`<div class="cprow"><button class="btn ghost cp" data-cp="all">全ログをコピー</button><span class="cpmsg" role="status"></span></div>`
+    +S.battles.map((b,i)=>`<details ${i===0?'open':''}><summary>第${b.no}戦 ${esc(b.enemy)}<span>— ${esc(b.result)}</span></summary><ol class="log">${b.log.map(t=>`<li>${esc(t)}</li>`).join('')}</ol><button class="btn ghost cp" data-cp="${i}">この戦闘をコピー</button></details>`).join(''):'<p class="note">まだ記録はありません</p>'}
+const logText=b=>[`第${b.no}戦 ${b.enemy} — ${b.result}`,...b.log].join('\n');
+async function copyText(s){
+  try{await navigator.clipboard.writeText(s);return true}catch(e){}
+  // clipboard API が使えない環境向けの予備
+  const ta=document.createElement('textarea');ta.value=s;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.select();
+  let ok=false;try{ok=document.execCommand('copy')}catch(e){}ta.remove();return ok}
+document.getElementById('log').addEventListener('click',async e=>{const b=e.target.closest('.cp');if(!b)return;
+  const k=b.dataset.cp,txt=k==='all'?[...S.battles].reverse().map(logText).join('\n\n'):logText(S.battles[+k]);
+  const ok=await copyText(txt),msg=document.querySelector('#log .cpmsg');
+  if(msg){msg.textContent=ok?(k==='all'?'全ログをコピーしました':`第${S.battles[+k].no}戦をコピーしました`):'コピーできませんでした';clearTimeout(msg._t);msg._t=setTimeout(()=>msg.textContent='',2500)}});
 function renderTables(){const tb=(t,cap)=>`<h3 style="font-size:16px;margin:12px 0 6px">${cap}</h3><div class="scroll"><table><thead><tr><th>武器</th>${AR.map(a=>`<th>${a}</th>`).join('')}</tr></thead><tbody>${t.map(r=>`<tr><td>${r.l}</td>${r.v.map(v=>`<td>${dtxt(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;document.getElementById('tables').innerHTML=tb(SH,'射撃戦用')+tb(ML,'白兵戦用')}
 function syncMemo(){const m=S.memo||{};for(const[id,k]of[['memo-para','para'],['memo-text','text']]){const el=document.getElementById(id);if(el!==document.activeElement)el.value=m[k]||''}
   document.getElementById('memo-at').textContent=m.at?`最終更新：${m.at}`:'本を中断するときに、いまのパラグラフ番号を書いておきましょう。'}
